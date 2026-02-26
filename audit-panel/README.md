@@ -68,9 +68,12 @@ AUDIT_API_KEY='your-secret' npm start
 
 ## 真实接入（现在可用）
 
-已提供 `openclaw-audit-client.js`，可直接在运行层调用。
+已提供两个层级：
 
-### 接入示例
+1) `openclaw-audit-client.js`：底层发事件
+2) `runtime-audit-adapter.js`：上层自动埋点（推荐，侵入最小）
+
+### A. 底层接入示例（手动）
 
 ```js
 import { auditRuntime } from './openclaw-audit-client.js';
@@ -110,6 +113,41 @@ await auditRuntime.runEnd({
   durationMs: 820
 });
 ```
+
+### B. 自动埋点接入（推荐）
+
+```js
+import { createRuntimeAuditor } from './runtime-audit-adapter.js';
+
+// 你每次处理一条用户请求时创建一个 auditor
+const auditor = createRuntimeAuditor({
+  actor: 'agent:main',
+  sessionKey: 'main',
+  channel: 'webchat',
+  model: 'openai-codex/gpt-5.3-codex',
+});
+
+await auditor.runStart();
+await auditor.skillSelected('coding-agent');
+
+// 把你的工具执行器包一层
+const originalExecuteTool = async (toolName, params) => {
+  // 这里是你原本的 dispatch 逻辑
+  // return await tools[toolName](params)
+};
+
+const executeTool = auditor.wrapToolExecutor(originalExecuteTool);
+
+await executeTool('web_fetch', { url: 'https://docs.openclaw.ai' });
+await executeTool('message', { channel: 'telegram', target: 'xxx', message: 'done' });
+
+await auditor.runEnd({ status: 'ok' });
+```
+
+这层会自动记录：
+- `tool.call`
+- `tool.result`（ok/error + 耗时）
+- `egress`（从 params 中自动提取 url/target/destination/channel 等）
 
 运行时环境变量：
 
