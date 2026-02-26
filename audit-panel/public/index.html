@@ -28,6 +28,7 @@
   <div>
     <button id="seed">填充示例数据</button>
     <button id="refresh">刷新</button>
+    <a href="/api/export.csv?limit=10000" style="margin-left:8px;color:#8ec7ff">导出 CSV</a>
   </div>
   <section class="row">
     <div class="card"><h3>总事件</h3><div class="metric" id="total">0</div></div>
@@ -41,6 +42,7 @@
     <div class="card"><h3>Skill 使用 Top</h3><div id="skills"></div></div>
     <div class="card"><h3>外联 Host Top</h3><div id="hosts"></div></div>
     <div class="card"><h3>调用者 Top</h3><div id="actors"></div></div>
+    <div class="card"><h3>状态分布</h3><div id="statuses"></div></div>
   </section>
 
   <section class="card">
@@ -79,6 +81,7 @@ async function refresh() {
   document.getElementById('skills').innerHTML = listMap(summary.bySkill);
   document.getElementById('hosts').innerHTML = listMap(summary.byHost);
   document.getElementById('actors').innerHTML = listMap(summary.byActor);
+  document.getElementById('statuses').innerHTML = listMap(summary.byStatus);
 
   const rows = [...events].reverse().map(e => {
     const x = e.skill || e.tool || '-';
