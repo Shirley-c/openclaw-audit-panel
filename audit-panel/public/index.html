@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenClaw 审计面板</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; margin: 0; background: #0f1115; color: #eef2ff; }
+    header { padding: 16px 20px; background: #151927; position: sticky; top: 0; }
+    h1 { margin: 0; font-size: 20px; }
+    main { padding: 16px 20px; display: grid; gap: 16px; }
+    .row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); }
+    .card { background: #171b2b; border: 1px solid #2a3150; border-radius: 12px; padding: 12px; }
+    .card h3 { margin: 0 0 8px; font-size: 14px; color: #a8b3d1; }
+    .metric { font-size: 28px; font-weight: 700; }
+    button { border: none; background: #3a6df0; color: white; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid #2a3150; padding: 6px; text-align: left; vertical-align: top; }
+    code { color: #8ec7ff; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>OpenClaw 运行审计面板</h1>
+</header>
+<main>
+  <div>
+    <button id="seed">填充示例数据</button>
+    <button id="refresh">刷新</button>
+  </div>
+  <section class="row">
+    <div class="card"><h3>总事件</h3><div class="metric" id="total">0</div></div>
+    <div class="card"><h3>工具种类</h3><div class="metric" id="toolKinds">0</div></div>
+    <div class="card"><h3>Skill 种类</h3><div class="metric" id="skillKinds">0</div></div>
+    <div class="card"><h3>外联目标</h3><div class="metric" id="hostKinds">0</div></div>
+  </section>
+
+  <section class="row">
+    <div class="card"><h3>工具调用 Top</h3><div id="tools"></div></div>
+    <div class="card"><h3>Skill 使用 Top</h3><div id="skills"></div></div>
+    <div class="card"><h3>外联 Host Top</h3><div id="hosts"></div></div>
+    <div class="card"><h3>调用者 Top</h3><div id="actors"></div></div>
+  </section>
+
+  <section class="card">
+    <h3>事件时间线（最近200条）</h3>
+    <table>
+      <thead><tr><th>时间</th><th>谁</th><th>类型</th><th>Skill/Tool</th><th>目标</th><th>详情</th></tr></thead>
+      <tbody id="timeline"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+async function getJSON(url, opt) {
+  const r = await fetch(url, opt);
+  return r.json();
+}
+
+function listMap(map) {
+  const items = Object.entries(map || {}).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  if (!items.length) return '<em>暂无</em>';
+  return '<ol>' + items.map(([k,v]) => `<li><span class="mono">${k}</span> (${v})</li>`).join('') + '</ol>';
+}
+
+async function refresh() {
+  const [{summary}, {events}] = await Promise.all([
+    getJSON('/api/summary?limit=5000'),
+    getJSON('/api/events?limit=200')
+  ]);
+
+  document.getElementById('total').textContent = summary.total;
+  document.getElementById('toolKinds').textContent = Object.keys(summary.byTool || {}).length;
+  document.getElementById('skillKinds').textContent = Object.keys(summary.bySkill || {}).length;
+  document.getElementById('hostKinds').textContent = Object.keys(summary.byHost || {}).length;
+
+  document.getElementById('tools').innerHTML = listMap(summary.byTool);
+  document.getElementById('skills').innerHTML = listMap(summary.bySkill);
+  document.getElementById('hosts').innerHTML = listMap(summary.byHost);
+  document.getElementById('actors').innerHTML = listMap(summary.byActor);
+
+  const rows = [...events].reverse().map(e => {
+    const x = e.skill || e.tool || '-';
+    const target = e.egress?.host || e.target || '-';
+    const meta = e.meta ? JSON.stringify(e.meta).slice(0, 100) : '';
+    return `<tr>
+      <td class="mono">${e.ts}</td>
+      <td class="mono">${e.actor || '-'}</td>
+      <td class="mono">${e.type || '-'}</td>
+      <td class="mono">${x}</td>
+      <td class="mono">${target}</td>
+      <td><code>${meta}</code></td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('timeline').innerHTML = rows || '<tr><td colspan="6">暂无事件</td></tr>';
+}
+
+document.getElementById('refresh').onclick = refresh;
+document.getElementById('seed').onclick = async () => { await getJSON('/api/seed', { method: 'POST' }); refresh(); };
+refresh();
+</script>
+</body>
+</html>
